@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>掃除当番ルーレット</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background-color: #f3f4f6;
+            font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo, sans-serif;
+        }
+        .wheel-container {
+            position: relative;
+            width: 85vw;
+            max-width: 450px;
+            aspect-ratio: 1 / 1;
+            margin: 20px auto;
+        }
+        canvas {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+            transition: transform 3s cubic-bezier(0.15, 0, 0.15, 1);
+        }
+        .pointer {
+            position: absolute;
+            top: -15px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 30px;
+            height: 40px;
+            background-color: #ef4444;
+            clip-path: polygon(50% 100%, 0 0, 100% 0);
+            z-index: 10;
+            filter: drop-shadow(0 2px 4px rgba(0,0,0,0.2));
+        }
+        .center-dot {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 16px;
+            height: 16px;
+            background: white;
+            border-radius: 50%;
+            z-index: 5;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.3);
+        }
+        .role-card {
+            transition: all 0.3s ease;
+        }
+        .role-active {
+            border-color: #3b82f6;
+            background-color: #eff6ff;
+            transform: scale(1.05);
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center min-h-screen p-4">
+
+    <div class="bg-white rounded-3xl shadow-xl p-6 w-full max-w-2xl text-center">
+        <h1 class="text-2xl font-bold text-gray-800 mb-1">🧹 掃除当番ルーレット</h1>
+        <p class="text-sm text-gray-500 mb-4">2名の担当者を順番に決定します</p>
+
+        <!-- ルーレット本体 -->
+        <div class="wheel-container">
+            <div class="pointer"></div>
+            <div class="center-dot"></div>
+            <canvas id="wheelCanvas"></canvas>
+        </div>
+
+        <!-- 結果表示エリア -->
+        <div class="grid grid-cols-2 gap-4 mt-6">
+            <div id="card-wipe" class="role-card border-2 border-gray-100 rounded-2xl p-3 bg-gray-50">
+                <div class="text-xs font-bold text-blue-500 uppercase tracking-wider">拭き掃除</div>
+                <div id="name-wipe" class="text-xl font-black text-gray-800 mt-1">- - -</div>
+            </div>
+            <div id="card-trash" class="role-card border-2 border-gray-100 rounded-2xl p-3 bg-gray-50">
+                <div class="text-xs font-bold text-green-500 uppercase tracking-wider">ごみ捨て</div>
+                <div id="name-trash" class="text-xl font-black text-gray-800 mt-1">- - -</div>
+            </div>
+        </div>
+
+        <div id="statusText" class="mt-4 text-sm font-medium text-gray-400">
+            ボタンを押して抽選を開始してください
+        </div>
+
+        <button id="spinBtn" class="mt-6 bg-blue-600 hover:bg-blue-700 text-white text-lg font-bold py-3 px-10 rounded-full shadow-lg transition-transform active:scale-95 focus:outline-none">
+            抽選スタート！
+        </button>
+    </div>
+
+    <script>
+        const members = [
+            "相坂", "近江", "中井", "早川", "大野", 
+            "川﨑", "大塚", "松本", "加藤", "久木野", "永山"
+        ];
+
+        const colors = [
+            "#FF6B6B", "#4ECDC4", "#45B7D1", "#FFA07A", "#98D8C8", 
+            "#F7DC6F", "#BB8FCE", "#82E0AA", "#F1948A", "#85C1E9", "#D2B4DE"
+        ];
+
+        const canvas = document.getElementById('wheelCanvas');
+        const ctx = canvas.getContext('2d');
+        const spinBtn = document.getElementById('spinBtn');
+        const statusText = document.getElementById('statusText');
+        
+        const nameWipe = document.getElementById('name-wipe');
+        const nameTrash = document.getElementById('name-trash');
+        const cardWipe = document.getElementById('card-wipe');
+        const cardTrash = document.getElementById('card-trash');
+
+        const size = 500;
+        canvas.width = size;
+        canvas.height = size;
+
+        let currentRotation = 0;
+        let isSpinning = false;
+
+        function drawWheel() {
+            const centerX = size / 2;
+            const centerY = size / 2;
+            const radius = size / 2 - 10;
+            const sliceAngle = (2 * Math.PI) / members.length;
+
+            ctx.clearRect(0, 0, size, size);
+
+            members.forEach((name, i) => {
+                const angle = i * sliceAngle;
+                
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                ctx.arc(centerX, centerY, radius, angle, angle + sliceAngle);
+                ctx.closePath();
+                ctx.fillStyle = colors[i % colors.length];
+                ctx.fill();
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                ctx.save();
+                ctx.translate(centerX, centerY);
+                ctx.rotate(angle + sliceAngle / 2);
+                ctx.textAlign = 'right';
+                ctx.fillStyle = '#1f2937';
+                ctx.font = 'bold 20px sans-serif';
+                ctx.fillText(name, radius - 20, 10);
+                ctx.restore();
+            });
+        }
+
+        async function runLottery() {
+            if (isSpinning) return;
+            isSpinning = true;
+            spinBtn.disabled = true;
+            
+            // Reset results
+            nameWipe.innerText = "- - -";
+            nameTrash.innerText = "- - -";
+            cardWipe.classList.remove('role-active');
+            cardTrash.classList.remove('role-active');
+
+            // --- Phase 1: Wipe ---
+            statusText.innerText = "「拭き掃除」を抽選中...";
+            cardWipe.classList.add('role-active');
+            const winner1Index = await spinToWinner();
+            const winner1 = members[winner1Index];
+            nameWipe.innerText = winner1;
+            cardWipe.classList.remove('role-active');
+
+            await new Promise(r => setTimeout(r, 1000));
+
+            // --- Phase 2: Trash ---
+            statusText.innerText = "「ごみ捨て」を抽選中...";
+            cardTrash.classList.add('role-active');
+            let winner2Index;
+            do {
+                winner2Index = Math.floor(Math.random() * members.length);
+            } while (winner2Index === winner1Index); // Ensure different person
+
+            await spinToWinner(winner2Index);
+            nameTrash.innerText = members[winner2Index];
+            cardTrash.classList.remove('role-active');
+
+            statusText.innerText = "本日の担当が決まりました！";
+            spinBtn.disabled = false;
+            spinBtn.innerText = "もう一度抽選する";
+            isSpinning = false;
+        }
+
+        function spinToWinner(forcedIndex = null) {
+            return new Promise((resolve) => {
+                const sliceDegree = 360 / members.length;
+                const extraSpins = 3 + Math.random() * 2;
+                
+                let targetIndex;
+                if (forcedIndex !== null) {
+                    targetIndex = forcedIndex;
+                } else {
+                    targetIndex = Math.floor(Math.random() * members.length);
+                }
+
+                // Target degree calculation:
+                // Pointer is at 270deg. We want targetIndex's slice to be under the pointer.
+                // sliceCenter = (targetIndex + 0.5) * sliceDegree
+                // we want (currentRotation + sliceCenter) % 360 to be roughly 270.
+                const currentMod = currentRotation % 360;
+                const targetCenter = (targetIndex + 0.5) * sliceDegree;
+                
+                // Distance to bring targetCenter to 270deg (top)
+                // Clockwise rotation adds to currentRotation
+                let distance = (270 - (currentMod + targetCenter)) % 360;
+                if (distance < 0) distance += 360;
+
+                const totalNewRotation = (extraSpins * 360) + distance;
+                currentRotation += totalNewRotation;
+                
+                canvas.style.transform = `rotate(${currentRotation}deg)`;
+
+                setTimeout(() => {
+                    resolve(targetIndex);
+                }, 3000); // Matches CSS transition
+            });
+        }
+
+        spinBtn.addEventListener('click', runLottery);
+        drawWheel();
+    </script>
+</body>
+</html>
